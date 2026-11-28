@@ -115,8 +115,8 @@ def validar(log, pasta):
     ts = rodar([TSX, SCRIPTS / "abas.ts", log, ficha], o("ts", "abas"))
     ini, fim = map(str, ts["trecho"])
     py = rodar([PYTHON, "-I", SCRIPTS / "abas_py.py", log, ficha, ini, fim], o("py", "abas"))
-    # Campos que só o site tem (vetores de força do replay): fora da comparação.
-    resultado["outras abas"] = diferencas(py, ts, ignorar=("forcas", "massa_kg", "massa_da_ficha"))
+    # Campos que só o site tem (vetores de força do replay, espectrograma da tela): fora da comparação.
+    resultado["outras abas"] = diferencas(py, ts, ignorar=("forcas", "massa_kg", "massa_da_ficha", "espectrogramaVisual", "voos"))
     return resultado
 
 

@@ -4,6 +4,7 @@ import { calcularVibracao } from "../cliente";
 import { ATENCAO, CRITICO } from "../lib/abas/vibracao";
 import { fmt } from "../formato";
 import { Grafico } from "../componentes/Grafico";
+import { Espectrograma } from "../componentes/Espectrograma";
 import { Aba, Metricas, PainelDoTrecho, useConsulta, type PropsAba } from "../componentes/comum";
 
 export function AbaVibracao({ info, trecho, onTrecho }: PropsAba) {
@@ -18,19 +19,12 @@ export function AbaVibracao({ info, trecho, onTrecho }: PropsAba) {
   const espectro = useMemo(() => r?.espectro ? ["X", "Y", "Z"].map((nome, k) => ({
     type: "scatter", mode: "lines", name: `Acel. ${nome}`, x: Array.from(r.espectro!.freq), y: Array.from(r.espectro!.eixos[k]),
   })) : [], [r]);
-  const mapaCalor = useMemo(() => r?.espectrograma ? [{
-    type: "heatmap", x: Array.from(r.espectrograma.t), y: Array.from(r.espectrograma.freq),
-    z: r.espectrograma.db.map((l) => Array.from(l)), colorscale: "Viridis", colorbar: { title: { text: "dB" } },
-  }] : [], [r]);
   const layoutCaixas = useMemo(() => ({
     showlegend: false, yaxis: { title: { text: "maior eixo (m/s²)" } }, xaxis: { tickangle: 0 },
     shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: ATENCAO, y1: ATENCAO, line: { dash: "dash", color: "#ffa421" } }],
   }), []);
   const layoutEspectro = useMemo(() => ({
     xaxis: { title: { text: "frequência (Hz)" } }, yaxis: { title: { text: "amplitude (m/s²)" } },
-  }), []);
-  const layoutCalor = useMemo(() => ({
-    xaxis: { title: { text: "tempo (s)" } }, yaxis: { title: { text: "frequência (Hz)" } },
   }), []);
 
   if (r && !r.metricas && !carregando) {
@@ -86,9 +80,9 @@ export function AbaVibracao({ info, trecho, onTrecho }: PropsAba) {
           </section>
         </div>
 
-        {r.espectrograma && <>
-          <h2 className="subtitulo">Espectrograma (acelerômetro Z ao longo do tempo)</h2>
-          <Grafico titulo="Espectrograma do acelerômetro Z" altura={320} dados={mapaCalor} layout={layoutCalor} />
+        {r.espectrogramaVisual && <>
+          <h2 className="subtitulo">Espectrograma (vibração ao longo do tempo)</h2>
+          <Espectrograma g={r.espectrogramaVisual} voos={r.voos} />
         </>}
 
         {!r.temBatch && (

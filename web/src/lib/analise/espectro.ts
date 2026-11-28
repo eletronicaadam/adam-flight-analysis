@@ -161,3 +161,95 @@ export function espectroBatch(lotes: Lote[], inicio: number, fim: number, sensor
   }
   return { freq, eixos, taxa, lotes: esc.length };
 }
+
+// ---------------------------------------------------------------------
+// Espectrograma para a tela (não existe no Python: é só visualização)
+// ---------------------------------------------------------------------
+export type EixoEspectro = "X" | "Y" | "Z" | "total";
+
+export interface EspectrogramaVisual {
+  t: Float64Array;
+  freq: Float64Array;
+  /** dB relativos a 1 m/s², [frequência][tempo], por eixo ("total" = os três somados em energia). */
+  db: Record<EixoEspectro, Float32Array[]>;
+  /** Faixa de cores sugerida (percentis 2 e 99,5) de cada eixo. */
+  escala: Record<EixoEspectro, [number, number]>;
+  /** Frequência dominante (Hz) de cada coluna, ou NaN se não há pico claro. */
+  dominante: Float64Array;
+  janelaS: number;
+  passoS: number;
+}
+
+const MAX_COLUNAS = 1200;
+const FREQ_MIN_HZ = 0.5;   // abaixo disso é a média/tendência, não vibração
+
+/**
+ * Espectrograma pensado para leitura: janela de ~2,5 s com 87,5% de
+ * sobreposição, amplitude em m/s² (mesma escala do espectro de Welch) em
+ * dB, sem a faixa de 0 Hz, para os 3 eixos e para a soma deles.
+ */
+export function espectrogramaVisual(t: ArrayLike<number>, acc: ArrayLike<number>[], taxa: number): EspectrogramaVisual | null {
+  const n = t.length;
+  const N = 2 ** Math.max(5, Math.round(Math.log2(Math.max(32, 2.5 * taxa))));
+  if (n < N) return null;
+  let passo = Math.max(1, Math.floor(N / 8));
+  if ((n - N) / passo + 1 > MAX_COLUNAS) passo = Math.ceil((n - N) / (MAX_COLUNAS - 1));
+  const janela = hanning(N);
+  let somaJanela = 0;
+  for (const w of janela) somaJanela += w;
+  const freqTodas = rfftfreq(N, 1 / taxa);
+  const k0 = freqTodas.findIndex((f) => f >= FREQ_MIN_HZ);
+  const freq = freqTodas.subarray(k0);
+  const nf = freq.length;
+
+  const colunas: { t: number; amp: Float64Array[] }[] = [];
+  const b = new Float64Array(N);
+  for (let i = 0; i + N <= n; i += passo) {
+    const amp: Float64Array[] = [];
+    let ok = true;
+    for (const x of acc) {
+      let m = 0;
+      for (let k = 0; k < N; k++) { if (!Number.isFinite(x[i + k])) { ok = false; break; } m += x[i + k]; }
+      if (!ok) break;
+      m /= N;
+      for (let k = 0; k < N; k++) b[k] = (x[i + k] - m) * janela[k];
+      amp.push(rfftAbs(b).subarray(k0).map((v) => (2 * v) / somaJanela));
+    }
+    if (ok) colunas.push({ t: t[i + (N >> 1)], amp });
+  }
+  if (!colunas.length) return null;
+
+  const dB = (a: number) => 20 * Math.log10(Math.max(a, 1e-4));
+  const db = {} as Record<EixoEspectro, Float32Array[]>;
+  const escala = {} as Record<EixoEspectro, [number, number]>;
+  const eixos: EixoEspectro[] = ["X", "Y", "Z", "total"];
+  eixos.forEach((eixo, e) => {
+    const linhas = Array.from({ length: nf }, () => new Float32Array(colunas.length));
+    const todos: number[] = [];
+    colunas.forEach((c, j) => {
+      for (let f = 0; f < nf; f++) {
+        const a = e < 3 ? c.amp[e][f] : Math.hypot(c.amp[0][f], c.amp[1][f], c.amp[2][f]);
+        const v = dB(a);
+        linhas[f][j] = v;
+        if ((j * nf + f) % 7 === 0) todos.push(v); // amostra para a faixa de cores
+      }
+    });
+    db[eixo] = linhas;
+    todos.sort((p, q) => p - q);
+    const q = (p: number) => todos[Math.min(todos.length - 1, Math.floor((p / 100) * (todos.length - 1)))];
+    escala[eixo] = [q(2), q(99.5)];
+  });
+
+  // Frequência dominante: maior pico acima de 2 Hz, só se ele se destaca (> 3× a mediana da coluna).
+  const dominante = new Float64Array(colunas.length).fill(NaN);
+  colunas.forEach((c, j) => {
+    const tot = Array.from({ length: nf }, (_, f) => Math.hypot(c.amp[0][f], c.amp[1][f], c.amp[2][f]));
+    const ordenado = [...tot].sort((p, q) => p - q);
+    const med = ordenado[nf >> 1];
+    let kMax = -1;
+    for (let f = 0; f < nf; f++) if (freq[f] >= 2 && (kMax < 0 || tot[f] > tot[kMax])) kMax = f;
+    if (kMax >= 0 && tot[kMax] > 3 * med) dominante[j] = freq[kMax];
+  });
+
+  return { t: Float64Array.from(colunas, (c) => c.t), freq: Float64Array.from(freq), db, escala, dominante, janelaS: N / taxa, passoS: passo / taxa };
+}

@@ -9,7 +9,7 @@ import { montarPainelPersonalizado, segundos, type LinhaPainel, type Painel } fr
 import { interpLR } from "../numerico";
 import { detectarVoos } from "../analise/eventos";
 import {
-  amostrasImu, espectroBatch, espectrograma, espectroWelch, picos, type Lote,
+  amostrasImu, espectroBatch, espectrograma, espectrogramaVisual, espectroWelch, picos, type EspectrogramaVisual, type Lote,
 } from "../analise/espectro";
 
 export const ATENCAO = 30.0, CRITICO = 60.0;
@@ -44,14 +44,19 @@ export interface ResultadoVibracao {
   metricas: { p99: Record<string, number>; max: Record<string, number>; clip: number | null } | null;
   fases: Caixa[] | null;
   espectro: { freq: Float64Array; eixos: Float64Array[]; taxa: number; origem: string; picos: [number, number][] } | null;
+  /** Igual ao do Python (usado na comparação com ele). */
   espectrograma: { t: Float64Array; freq: Float64Array; db: Float64Array[] } | null;
+  /** Versão para a tela (mais resolução, m/s², 3 eixos). */
+  espectrogramaVisual: EspectrogramaVisual | null;
+  /** Trechos em movimento/voo dentro do trecho (s). */
+  voos: [number, number][];
   painel: Painel | null;
   temBatch: boolean;
 }
 
 export function prepararVibracao(dados: Log, origem: number, inicio: number, fim: number, lotes: Lote[],
                                  fonte: "batch" | "imu"): ResultadoVibracao {
-  const r: ResultadoVibracao = { metricas: null, fases: null, espectro: null, espectrograma: null, painel: null, temBatch: lotes.length > 0 };
+  const r: ResultadoVibracao = { metricas: null, fases: null, espectro: null, espectrograma: null, espectrogramaVisual: null, voos: [], painel: null, temBatch: lotes.length > 0 };
   const vibe0 = dados.VIBE;
   if (vibe0 && vibe0.n) {
     const vibe = filtrarInstancia(vibe0, "IMU");
@@ -104,8 +109,11 @@ export function prepararVibracao(dados: Log, origem: number, inicio: number, fim
       r.espectro = { freq, eixos, taxa: a.taxa, origem: `mensagem IMU (${a.taxa.toFixed(0)} Hz)`, picos: picos(freq, maiorPorFrequencia(eixos)) };
       const g = espectrograma(a.t, a.acc[2], a.taxa);
       if (g.t.length) r.espectrograma = g;
+      r.espectrogramaVisual = espectrogramaVisual(a.t, a.acc, a.taxa);
     }
   }
+  r.voos = detectarVoos(dados, origem).filter((v) => v.fim_s >= inicio && v.inicio_s <= fim)
+    .map((v) => [Math.max(inicio, v.inicio_s), Math.min(fim, v.fim_s)]);
   return r;
 }
 
