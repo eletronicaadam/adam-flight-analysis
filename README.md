@@ -602,6 +602,12 @@ Saúde do sistema e Vibração), mais o download do **dossiê do voo** (JSON) e 
 editor da **ficha da aeronave** (mesmo formato do `aeronave.toml`; a versão
 editada fica guardada no navegador de quem editou).
 
+**Vetores de força no Replay 3D**: peso (massa da ficha), sustentação (a parte de
+m·(a − g) perpendicular à trajetória, com a aceleração tirada da velocidade do GPS),
+tração estimada (η·potência elétrica/velocidade, η ajustável) e arrasto (tração menos
+a força medida ao longo da trajetória). A câmera "Lateral" é a melhor para vê-los. São
+estimativas sem Pitot: o vento distorce sustentação e arrasto.
+
 **Histórico e comparação** (páginas na barra lateral): cada log aberto entra no
 histórico deste navegador, uma linha por voo detectado (métricas do voo, data GPS,
 veredito e eventos), com as mesmas colunas `categoria_chave` do

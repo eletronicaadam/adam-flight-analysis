@@ -127,6 +127,111 @@ const pivo = new THREE.Group();  // recebe posição + atitude
 pivo.add(aviao);
 cena.add(pivo);
 
+// ---------- Vetores de força ----------
+// Cada força é uma seta que sai do centro do avião, em direção real (sem o
+// exagero vertical) e com comprimento proporcional à força: o peso é a régua.
+const G = 9.80665;
+const VELOCIDADE_VOO_MS = 5;
+const FORCAS = {
+  peso:       { nome: "Peso", cor: 0x8e44ad },
+  sustentacao:{ nome: "Sustentação", cor: 0x1f77ff },
+  tracao:     { nome: "Tração (estimada)", cor: 0x27ae60 },
+  arrasto:    { nome: "Arrasto (estimado)", cor: 0xe74c3c },
+  propulsiva: { nome: "Tração − arrasto", cor: 0x27ae60 },
+  solo:       { nome: "Solo + tração", cor: 0xe67e22 },
+  resultante: { nome: "Resultante (m·a)", cor: 0x111111 },
+};
+const grupoForcas = new THREE.Group();
+cena.add(grupoForcas);
+const setas = {};
+for (const [chave, f] of Object.entries(FORCAS)) {
+  const seta = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 1, f.cor);
+  // sempre visíveis, mesmo atrás do avião
+  seta.traverse((o) => { if (o.material) { o.material.depthTest = false; o.material.transparent = true; } o.renderOrder = 10; });
+  seta.line.material.linewidth = 2;
+  seta.visible = false;
+  setas[chave] = seta;
+  grupoForcas.add(seta);
+}
+const corCss = (c) => "#" + c.toString(16).padStart(6, "0");
+
+function forcasNoInstante(t) {
+  const F = P.forcas;
+  const v = (k) => interpolar(F, k, t);
+  const an = v("an"), ae = v("ae"), ad = v("ad"), vn = v("vn"), ve = v("ve"), vd = v("vd");
+  if ([an, ae, ad, vn, ve, vd].some((x) => x === null)) return null;
+  const m = P.massa_kg, peso = m * G;
+  // Cena: x = leste, y = cima, z = −norte. NED -> cena: (e, −d, −n).
+  const acel = new THREE.Vector3(ae, -ad, -an);
+  // Forças aerodinâmicas + tração (tudo menos o peso) = m·a − m·g
+  const aero = acel.clone().multiplyScalar(m).add(new THREE.Vector3(0, peso, 0));
+  const vel = new THREE.Vector3(ve, -vd, -vn);
+  const V = vel.length();
+  const r = { peso, V, resultante: acel.clone().multiplyScalar(m), voando: V > VELOCIDADE_VOO_MS };
+  if (!r.voando) { r.solo = aero; return r; }
+  const vHat = vel.clone().divideScalar(V);
+  const aoLongo = aero.dot(vHat);                       // = tração − arrasto
+  r.aoLongo = aoLongo;
+  r.sustentacao = aero.clone().sub(vHat.clone().multiplyScalar(aoLongo));
+  r.n = r.sustentacao.length() / peso;                 // fator de carga
+  const p = P.forcas.p ? interpolar(P.forcas, "p", t) : null;
+  if (p !== null && p >= 0) {
+    const T = Number($("eta").value) * p / V;
+    r.tracao = vHat.clone().multiplyScalar(T);
+    r.arrastoValor = T - aoLongo;
+    // Arrasto negativo = a tração estimada não explica a aceleração (η baixo, vento...)
+    r.arrasto = vHat.clone().multiplyScalar(-Math.max(0, r.arrastoValor));
+  } else {
+    r.propulsiva = vHat.clone().multiplyScalar(aoLongo);
+  }
+  return r;
+}
+
+function atualizarForcas(origem, tamanho) {
+  const ligado = !!(P && P.forcas && $("forcas").checked);
+  grupoForcas.visible = ligado;
+  $("hud-forcas").hidden = !ligado;
+  if (!ligado) return;
+  const r = forcasNoInstante(tCursor);
+  for (const s of Object.values(setas)) s.visible = false;
+  if (!r) { $("hud-forcas").innerHTML = "Sem dados de força neste instante."; return; }
+  const regua = tamanho * 1.6 / r.peso;               // metros de seta por newton
+  const mostrar = (chave, vetor) => {
+    const len = vetor.length();
+    if (!(len > r.peso * 0.02)) return;
+    const seta = setas[chave];
+    seta.position.copy(origem);
+    seta.setDirection(vetor.clone().divideScalar(len));
+    const L = len * regua;
+    seta.setLength(L, Math.min(L * 0.3, tamanho * 0.35), Math.min(L * 0.15, tamanho * 0.18));
+    seta.visible = true;
+  };
+  mostrar("peso", new THREE.Vector3(0, -r.peso, 0));
+  for (const k of ["sustentacao", "tracao", "arrasto", "propulsiva", "solo"]) if (r[k]) mostrar(k, r[k]);
+  if ($("resultante").checked) mostrar("resultante", r.resultante);
+
+  const linha = (chave, valor, extra = "") =>
+    `<div class="linha"><span class="cor" style="background:${corCss(FORCAS[chave].cor)}"></span>${FORCAS[chave].nome}` +
+    `<span class="valor"><b>${fmt0.format(valor)} N</b> · ${fmt1.format(valor / r.peso)}× peso${extra}</span></div>`;
+  let html = linha("peso", r.peso);
+  if (r.voando) {
+    html += linha("sustentacao", r.sustentacao.length(), `<br>n = ${fmt1.format(r.n)} g`);
+    if (r.tracao) {
+      html += linha("tracao", r.tracao.length()) + linha("arrasto", Math.max(0, r.arrastoValor));
+      if (r.arrastoValor < 0) html += `<div class="nota">A tração estimada não explica a aceleração: aumente η (ou há vento a favor).</div>`;
+    } else if (r.propulsiva) {
+      html += linha("propulsiva", r.aoLongo);
+      html += `<div class="nota">Sem medição de corrente: não dá para separar tração e arrasto.</div>`;
+    }
+  } else {
+    html += linha("solo", r.solo.length());
+  }
+  if ($("resultante").checked) html += linha("resultante", r.resultante.length());
+  html += `<div class="nota">Massa ${fmt1.format(P.massa_kg)} kg${P.massa_da_ficha ? " (ficha)" : " (padrão: preencha a ficha)"}. ` +
+    "Estimativa pelo GPS (sem Pitot): o vento distorce sustentação e arrasto.</div>";
+  $("hud-forcas").innerHTML = html;
+}
+
 function corPorVelocidade(f) {
   for (let k = 1; k < ESCALA_CORES.length; k++) {
     const [p1, c1] = ESCALA_CORES[k - 1], [p2, c2] = ESCALA_CORES[k];
@@ -307,6 +412,7 @@ function atualizarCena() {
   // câmera
   const modo = $("camera").value;
   const escala = Number($("escala").value);
+  atualizarForcas(pivo.position, (P.envergadura_m || 2) * Math.max(escala, 1));
   if (modo === "perseguicao") {
     const tamanho = (P.envergadura_m || 2) * Math.max(escala, 1);
     const distancia = tamanho * 3.2, altura = tamanho * 1.1;
@@ -314,6 +420,13 @@ function atualizarCena() {
     // atrás do avião (oposto ao rumo) e um pouco acima
     const y = u * exagero();
     camera.position.set(e - Math.sin(r) * distancia, y + altura, -n + Math.cos(r) * distancia);
+    alvoCamera.set(e, y, -n);
+    camera.lookAt(alvoCamera);
+  } else if (modo === "lateral") {
+    // ao lado direito do avião, olhando para ele: tração e arrasto ficam de perfil
+    const tamanho = (P.envergadura_m || 2) * Math.max(escala, 1);
+    const r = (yaw || 0) * RAD, y = u * exagero(), distancia = tamanho * 4.5;
+    camera.position.set(e + Math.cos(r) * distancia, y + tamanho * 0.4, -n + Math.sin(r) * distancia);
     alvoCamera.set(e, y, -n);
     camera.lookAt(alvoCamera);
   } else if (modo === "livre") {
@@ -403,6 +516,7 @@ function construir(dados) {
   aviao.scale.setScalar(Number($("escala").value));
   pivo.add(aviao);
   construirTrajeto();
+  $("opcoes-forcas").hidden = !P.forcas;
   $("tempo").min = String(P.inicio);
   $("tempo").max = String(P.fim);
   tCursor = P.inicio;
@@ -419,7 +533,10 @@ function construir(dados) {
   $("legenda").textContent =
     "Atitude: " + P.fonte_atitude + ". Altura: " + P.fonte_altura + " em relação ao solo. " +
     "Cor do trajeto: velocidade (azul = lenta, vermelho = rápida). Ponta da asa direita verde, esquerda vermelha. " +
-    "Marcas na barra de tempo = eventos detectados (vermelho = crítico, laranja = atenção).";
+    "Marcas na barra de tempo = eventos detectados (vermelho = crítico, laranja = atenção)." +
+    (P.forcas ? " Vetores de força: saem do centro do avião, com tamanho proporcional à força (o peso é a régua); " +
+      "sustentação = parte da força medida perpendicular à trajetória; tração = η·potência elétrica/velocidade; " +
+      "arrasto = tração − (força medida ao longo da trajetória)." : "");
   if ($("camera").value === "geral" || $("camera").value === "livre") enquadrarGeral();
   atualizarCena();
 }
@@ -456,8 +573,9 @@ $("voltar").addEventListener("click", () => irPara(tCursor - 10));
 $("avancar").addEventListener("click", () => irPara(tCursor + 10));
 $("tempo").addEventListener("input", () => { pausar(); irPara(Number($("tempo").value)); });
 $("camera").addEventListener("change", () => {
-  controles.enabled = $("camera").value !== "perseguicao";
-  if ($("camera").value !== "perseguicao") enquadrarGeral();
+  const seguindo = ["perseguicao", "lateral"].includes($("camera").value);
+  controles.enabled = !seguindo;
+  if (!seguindo) enquadrarGeral();
   atualizarCena();
 });
 $("escala").addEventListener("change", () => { aviao.scale.setScalar(Number($("escala").value)); atualizarCena(); });
@@ -465,6 +583,7 @@ $("sombra").addEventListener("change", () => {
   grupoTrajeto.children.forEach((obj) => { if (obj.userData.sombra) obj.visible = $("sombra").checked; });
   precisaRender = true;
 });
+for (const id of ["forcas", "resultante", "eta"]) $(id).addEventListener("change", () => atualizarCena());
 $("exagero").addEventListener("change", () => { if (P && P.pos.t.length) { construirTrajeto(); atualizarCena(); } });
 controles.enabled = false;  // câmera começa em "perseguição"
 

@@ -55,7 +55,7 @@ function eulerParaQuat(roll: number, pitch: number, yaw: number): [number, numbe
 }
 
 /** Aceleração NED (m/s²) pela velocidade do GPS, suavizada em ~1 s. */
-function aceleracaoGps(gps: Mensagem, origem: number) {
+export function aceleracaoGps(gps: Mensagem, origem: number) {
   const t = seg(gps, origem);
   const rumo = col(gps, "GCrs").map((g) => (g * Math.PI) / 180);
   const vel = Float64Array.from(col(gps, "Spd"));

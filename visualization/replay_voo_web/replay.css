@@ -58,3 +58,16 @@ button:not(:disabled):hover { border-color: var(--destaque); color: var(--destaq
 .checkbox { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .aviso { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--fundo); color: var(--texto2); }
 .dica { font-size: 12px; color: var(--texto2); }
+
+/* Vetores de força */
+.huds { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.huds .hud { position: static; }
+.hud-forcas { min-width: 230px; }
+/* com os quadros à esquerda, o aviso de evento vai para a direita */
+.huds ~ .evento { left: auto; right: 10px; transform: none; max-width: 45%; }
+.hud-forcas[hidden], .opcoes-forcas[hidden] { display: none; }
+.hud-forcas .linha { display: flex; align-items: center; gap: 6px; }
+.hud-forcas .cor { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.hud-forcas .valor { margin-left: auto; padding-left: 10px; text-align: right; }
+.hud-forcas .nota { font-size: 11px; opacity: 0.8; margin-top: 3px; max-width: 260px; line-height: 1.35; }
+.opcoes-forcas { display: inline-flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

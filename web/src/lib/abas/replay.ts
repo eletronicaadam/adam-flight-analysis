@@ -9,11 +9,51 @@ import {
 } from "../dadosVoo";
 import { interpLR } from "../numerico";
 import type { Ficha } from "../ficha";
-import { atitudeConfiavel } from "../analise/atitude";
+import { aceleracaoGps, atitudeConfiavel } from "../analise/atitude";
+import type { Mensagem } from "../dataflash";
 import type { Evento } from "../analise/eventos";
 
 const MAX_PONTOS_POSICAO = 4000;
 const MAX_PONTOS_ATITUDE = 8000;
+const MAX_PONTOS_FORCAS = 4000;
+/** Massa usada quando a ficha não informa (kg). */
+const MASSA_PADRAO_KG = 5.0;
+
+/**
+ * Dados para os vetores de força do replay, nos instantes do GPS:
+ * aceleração (NED, m/s², derivada da velocidade do GPS e suavizada em ~1 s),
+ * velocidade (NED, m/s) e potência elétrica (W, se o log mede corrente).
+ * O replay decompõe m·(a − g) em sustentação (perpendicular à trajetória)
+ * e tração − arrasto (ao longo dela); a tração vem de η·P/V.
+ */
+export function dadosForcas(dados: Log, origem: number, gps: Mensagem) {
+  if (gps.n < 3) return null;
+  const { t, acc, vel, rumo } = aceleracaoGps(gps, origem);
+  const vd = gps.num.VZ ?? new Float64Array(gps.n);
+  let potencia: Float64Array | null = null;
+  const b0 = dados.BAT;
+  if (b0 && b0.n && b0.num.Curr) {
+    const bat = filtrarInstancia(b0, "Inst");
+    const tb: number[] = [], p: number[] = [];
+    const tu = col(bat, "TimeUS"), volt = col(bat, "Volt"), curr = col(bat, "Curr");
+    for (let i = 0; i < bat.n; i++) {
+      const x = volt[i] * curr[i];
+      if (Number.isFinite(x)) { tb.push((tu[i] - origem) / 1e6); p.push(x); }
+    }
+    if (p.length >= 2) potencia = interpLR(t, tb, p);
+  }
+  const passo = Math.max(1, Math.ceil(gps.n / MAX_PONTOS_FORCAS));
+  const idx: number[] = [];
+  for (let i = 0; i < gps.n; i += passo) idx.push(i);
+  if (idx[idx.length - 1] !== gps.n - 1) idx.push(gps.n - 1);
+  const pick = (v: ArrayLike<number>, casas: number) => lista(idx.map((i) => v[i]), casas);
+  return {
+    t: pick(t, 3),
+    an: pick(acc[0], 3), ae: pick(acc[1], 3), ad: pick(acc[2], 3),
+    vn: pick(vel.map((v, i) => v * Math.cos(rumo[i])), 2), ve: pick(vel.map((v, i) => v * Math.sin(rumo[i])), 2), vd: pick(vd, 2),
+    p: potencia ? pick(potencia, 0) : null,
+  };
+}
 
 export interface EventoReplay { t: number; fim: number; titulo: string; gravidade: string }
 
@@ -79,5 +119,8 @@ export function prepararReplay(dados: Log, origem: number, ficha: Ficha, inicio:
       yaw: lista(pick(atitude.Yaw), 1) };
   }
   payload.eventos = eventos.filter((e) => inicio <= e.t && e.t <= fim);
+  payload.massa_kg = ficha.massa_decolagem_kg || ficha.massa_vazio_kg || MASSA_PADRAO_KG;
+  payload.massa_da_ficha = !!(ficha.massa_decolagem_kg || ficha.massa_vazio_kg);
+  payload.forcas = dadosForcas(dados, origem, gps);
   return payload;
 }

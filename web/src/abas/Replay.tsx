@@ -31,7 +31,9 @@ export function AbaReplay({ info, trecho, versaoFicha }: PropsAba) {
           ? <div className="alerta aviso">Sem GPS com fix neste trecho: não há trajeto para o replay.</div>
           : <PainelIframe pasta="replay_voo_web" dados={r.payload} />}
         <p className="nota">Câmera: <b>Perseguição</b> segue o avião por trás; <b>Livre</b> deixa girar/aproximar com o
-          mouse; <b>Visão geral</b> mostra o trajeto todo. Use “Tamanho do avião” para enxergá-lo de longe.</p>
+          mouse; <b>Visão geral</b> mostra o trajeto todo; <b>Lateral</b> acompanha o avião de lado e é a melhor
+          para ver os <b>vetores de força</b> (peso, sustentação, tração e arrasto, estimados pelo GPS, pela massa da ficha
+          e pela potência elétrica). Use “Tamanho do avião” para enxergá-lo de longe.</p>
       </>}
     </Aba>
   );

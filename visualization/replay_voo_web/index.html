@@ -37,13 +37,17 @@
 
     <div class="cena-box">
       <div id="cena"></div>
-      <div id="hud" class="hud"></div>
+      <div class="huds">
+        <div id="hud" class="hud"></div>
+        <div id="hud-forcas" class="hud hud-forcas" hidden></div>
+      </div>
       <div id="evento" class="evento" hidden></div>
       <div id="vazio" class="aviso" hidden>Sem posição GPS neste trecho.</div>
       <div class="opcoes">
         <label>Câmera
           <select id="camera">
             <option value="perseguicao">Perseguição</option>
+            <option value="lateral">Lateral (ver as forças)</option>
             <option value="livre">Livre (arraste para girar)</option>
             <option value="geral">Visão geral</option>
           </select>
@@ -65,6 +69,21 @@
           </select>
         </label>
         <label class="checkbox"><input type="checkbox" id="sombra" checked> Sombra no solo</label>
+        <span id="opcoes-forcas" class="opcoes-forcas" hidden>
+          <label class="checkbox"><input type="checkbox" id="forcas" checked> Vetores de força</label>
+          <label class="checkbox" title="Soma de todas as forças (massa × aceleração): para onde o avião está sendo acelerado">
+            <input type="checkbox" id="resultante"> Resultante</label>
+          <label title="Eficiência da propulsão (potência elétrica → potência útil da hélice), usada para estimar a tração: T = η·P/V">
+            Eficiência η
+            <select id="eta">
+              <option value="0.35">35%</option>
+              <option value="0.45">45%</option>
+              <option value="0.5" selected>50%</option>
+              <option value="0.55">55%</option>
+              <option value="0.65">65%</option>
+            </select>
+          </label>
+        </span>
       </div>
     </div>
     <div id="legenda" class="dica"></div>
