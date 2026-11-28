@@ -65,7 +65,8 @@ export function Espectrograma({ g, voos }: { g: EspectrogramaVisual; voos: [numb
     const annotations = voos.map(([a, b]) => ({ x: (a + b) / 2, y: 1.055, yanchor: "bottom", xref: "x", yref: "paper",
       text: "em voo", showarrow: false, font: { size: 11 } }));
     return {
-      margin: { l: 55, r: 10, t: 26, b: 45 },
+      // espaço no topo para a faixa "em voo" e o rótulo dela (senão invadem os controles acima)
+      margin: { l: 55, r: 10, t: voos.length ? 44 : 14, b: 45 },
       showlegend: false,
       xaxis: { title: { text: "tempo (mm:ss)" }, range: [ini, fim], ...marcasDeTempo(ini, fim), showgrid: false },
       yaxis: { title: { text: "frequência (Hz)" }, range: [g.freq[0], g.freq[g.freq.length - 1]], showgrid: false },
